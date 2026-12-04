@@ -37,6 +37,21 @@ fi
 
 # Falls back to generic values when MODEL_ALIAS is unrecognized.
 case "$MODEL_ALIAS" in
+  qwen4-35B-A3B)
+    MODEL_FILE="Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+    LLM_OPTIONS=(
+                  -np 1
+                  --temp 1.0
+                  --top-p 0.95
+                  --top-k 20
+                  --min-p 0.00
+                  --load-mode mmap
+                  --lazy-mode on
+                  -ot per_layer_token_embd=CPU
+                  --spec-type draft-mtp
+                  --spec-draft-n-max 2
+                )
+    ;;
   qwen3.8-27B)
     MODEL_FILE="Qwen3.8-27B-UD-Q4_K_XL.gguf"
     LLM_OPTIONS=(
