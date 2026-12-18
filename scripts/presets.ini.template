@@ -1,0 +1,83 @@
+; ────────────────────────────────────────────────────────────────
+; presets.ini.template — model presets for llama-server (router mode)
+;
+; start-llama.sh expands this template with envsubst (using the
+; variables from scripts/.env) into /tmp/presets.ini and passes it
+; to llama-server via --models-preset.
+;
+; Format: keys are llama-server CLI arguments without the leading
+; dashes (e.g. --n-gpu-layers 99  ->  n-gpu-layers = 99). The [*]
+; section holds global defaults; every other section defines a model
+; whose section name is the model id exposed by the server API
+; (router mode does not use --alias).
+;
+; start-llama.sh marks the section matching MODEL_ALIAS from .env
+; with "load-on-startup = true" so exactly one model — the default —
+; loads when the server starts. With --models-max 1 the other models
+; are loaded on demand, one at a time.
+;
+; To add a model: add a section named after the MODEL_ALIAS you will
+; use in .env. Aliases without a section fall back to a generic
+; single-file configuration ($MODEL_DIR/<alias>.gguf).
+;
+; NOTE: options whose value expands to empty (e.g. unset MMPROJ_FILE)
+; are stripped from the generated file by start-llama.sh — but do not
+; add inline comments on env-var lines, that would defeat the strip.
+; ────────────────────────────────────────────────────────────────
+
+version = 1
+
+; ── global defaults (apply to every model unless overridden) ─────
+[*]
+ctx-size = 262144
+parallel = 1
+top-p = 0.95
+top-k = 20
+min-p = 0.00
+; Optional, from .env — stripped when unset/empty
+reasoning-effort = $REASONING_EFFORT
+
+; ── models ───────────────────────────────────────────────────────
+
+[qwen4-35B-A3B]
+model = $MODEL_DIR/Qwen4-35B-A3B-GGUF/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+mmproj = $MODEL_DIR/Qwen4-35B-A3B-GGUF/mmproj-BF16.gguf
+ctx-size = 500000
+temp = 1.0
+load-mode = mmap
+lazy-mode = on
+override-tensor = per_layer_token_embd=CPU
+spec-type = draft-mtp
+spec-draft-n-max = 2
+
+[qwen3.8-27B]
+model = $MODEL_DIR/Qwen3.8-27B-UD-Q4_K_XL.gguf
+mmproj = $MODEL_DIR/qwen3.8-mmproj-F16.gguf
+temp = 0.6
+flash-attn = on
+n-gpu-layers = 99
+presence-penalty = 0.0
+repeat-penalty = 1.0
+chat-template-file = $SCRIPT_DIR/qwenChatTemplate.jinja
+jinja = on
+spec-type = draft-mtp
+spec-draft-n-max = 2
+
+[qwen3.6-27B]
+model = $MODEL_DIR/Qwen3.6-27B-UD-Q4_K_XL.gguf
+temp = 0.6
+flash-attn = on
+n-gpu-layers = 99
+presence-penalty = 0.0
+repeat-penalty = 1.0
+spec-type = draft-mtp
+spec-draft-n-max = 2
+
+[qwen3.6-35B-A3B]
+model = $MODEL_DIR/Qwen3.6-35B-A3B-UD-Q6_K_XL.gguf
+temp = 1.0
+flash-attn = on
+n-gpu-layers = 99
+presence-penalty = 1.5
+spec-type = draft-mtp
+spec-draft-n-max = 2

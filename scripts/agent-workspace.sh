@@ -126,6 +126,7 @@ docker run --rm -it \
     -e AGENT="${AGENT}" \
     -e PORT="${PORT}" \
     -e MODEL_ALIAS="${MODEL_ALIAS}" \
+    -e ENABLED_MODELS="${ENABLED_MODELS:-}" \
     -v "$(pwd):/workspace" \
     -v "$WORKSPACE_SANDBOX:${CONFIG_MOUNT}:rw" \
     ${EXTRA_MOUNTS[@]+"${EXTRA_MOUNTS[@]}"} \

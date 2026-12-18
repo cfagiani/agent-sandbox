@@ -7,15 +7,17 @@ This repo is a set of bash scripts plus one Dockerfile that run a coding agent (
 - `./scripts/agent-workspace.sh` — main entrypoint. Starts colima and llama-server if needed, builds the image if missing, runs the agent in a container with the current directory mounted at `/workspace`.
 - `./scripts/localAgent.sh` — same, but runs the agent directly on the host (no Docker).
 - `./scripts/build-image.sh` — builds `<IMAGE_NAME>-base` (from `docker/base.Dockerfile`, a cached no-op unless that file changes), then the agent images named in `BUILD_AGENTS` (`scripts/.env`; both by default) on top of it (`--agent <name>` overrides `BUILD_AGENTS` for one; `--no-cache` bypasses the cache for the agent image only, e.g. to pick up new agent versions — the base is never rebuilt by it).
-- `./scripts/start-llama.sh [MODEL_ALIAS]` — starts or reuses the llama server; kills and restarts it if a different model alias is serving on the port.
+- `./scripts/start-llama.sh [MODEL_ALIAS]` — starts or reuses llama-server in router mode: generates `/tmp/presets.ini` from `scripts/presets.ini.template` (envsubst with `.env`) and serves it via `--models-preset` with `--models-max 1`; the section matching `MODEL_ALIAS` gets `load-on-startup = true`. Kills and restarts the server if the port doesn't serve `MODEL_ALIAS`.
 
 Verify script changes with `bash -n <script>` (and shellcheck if available).
 
 ## Configuration
 
 - `scripts/.env` (gitignored, machine-specific) — copy from `scripts/.env.example`. `MODEL_DIR`, `LLAMA_SERVER`, and `MODEL_ALIAS` are required; scripts hard-fail (`:?`) without them. `AGENT` defaults to `claude`; `BUILD_AGENTS` (space-separated, used by `build-image.sh`) defaults to both agents.
-- `MODEL_ALIAS` is dual-purpose: it selects the model file + sampling options in the `case` block of `start-llama.sh`, and it becomes the llama-server `--alias` and the model id in the generated OpenCode config. Adding a new model means adding a case there.
-- The `qwen3.8-27B` alias additionally depends on `scripts/qwenChatTemplate.jinja` (`--chat-template-file` + `--jinja`).
+- `MODEL_ALIAS` is dual-purpose: it selects the preset section in `scripts/presets.ini.template` (section names are the model ids served by the router) that gets `load-on-startup = true`, and it is the model id in the generated agent configs (`ANTHROPIC_MODEL` for claude, `opencode.json` for opencode). Adding a new model means adding a section to the template; an alias without a section falls back to a generic `$MODEL_DIR/<alias>.gguf` preset.
+- The `qwen3.8-27B` preset section additionally depends on `scripts/qwenChatTemplate.jinja` (referenced as `$SCRIPT_DIR/qwenChatTemplate.jinja` + `jinja = on`).
+- `MMPROJ_FILE` and `REASONING_EFFORT` (optional) become global (`[*]`) defaults in the generated presets; empty/unset values are stripped from the generated ini. `MMPROJ_FILE` applies to whichever model is loaded — keep it in sync with `MODEL_ALIAS`.
+- `ENABLED_MODELS` (optional, space-separated) lists the model aliases to enable ("on"): `localAgent.sh` and `docker/entrypoint.sh` expose them — plus `MODEL_ALIAS`, always the default — in the generated `opencode.json` models map. `agent-workspace.sh` forwards the variable into the container.
 
 ## Gotchas
 
@@ -25,6 +27,7 @@ Verify script changes with `bash -n <script>` (and shellcheck if available).
 - `agent-workspace.sh` assumes macOS colima (`colima start --memory 6`); on a Linux host without colima it will fail at that step.
 - `docker/entrypoint.sh` resolves the host address: `host.docker.internal` if it resolves, otherwise the default-route IP.
 - `start-llama.sh` works both sourced (caller sets `MODEL_ALIAS` first) and run directly (positional arg overrides `.env`). Preserve that dual mode when editing.
+- `start-llama.sh` needs `envsubst` (macOS: `brew install gettext`) and regenerates `/tmp/presets.ini` on every run, asking a running server to pick it up via `GET /v1/models?reload=1` — template edits apply without a restart. Router mode matches request model names strictly against preset section names (plus each section's `alias` list); there is no `--alias` fallback, which is why `MODEL_ALIAS` must equal a section name and claude is pointed at it via `ANTHROPIC_MODEL`.
 - Every script loads `scripts/.env` itself and uses `set -euo pipefail`; keep new scripts self-contained in the same style.
 
 ## Conventions

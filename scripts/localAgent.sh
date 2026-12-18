@@ -38,14 +38,35 @@ export COLORTERM=truecolor
 case "$AGENT" in
     claude)
         # Claude Code talks to llama.cpp's Anthropic-compatible endpoint.
+        # In router mode the server matches model names strictly, so point
+        # Claude Code at the model id it serves (the preset section named
+        # after MODEL_ALIAS) instead of its built-in claude-* names.
         export ANTHROPIC_BASE_URL="http://localhost:$PORT"
         export ANTHROPIC_AUTH_TOKEN="none"
+        export ANTHROPIC_MODEL="${MODEL_ALIAS}"
         export CLAUDE_CODE_ATTRIBUTION_HEADER=0
         exec claude "$@"
         ;;
     opencode)
         # OpenCode talks to llama.cpp's OpenAI-compatible endpoint (/v1).
         # Both run on the host, so localhost is the correct base URL.
+        # The models map exposes every enabled model: ENABLED_MODELS from
+        # .env (space-separated aliases) plus MODEL_ALIAS, which is always
+        # on since it is the default model.
+        MODELS_JSON=""
+        SEEN=" "
+        # shellcheck disable=SC2086 # word-splitting the space-separated list is intentional
+        for m in "$MODEL_ALIAS" ${ENABLED_MODELS:-}; do
+            case "$SEEN" in *" $m "*) continue ;; esac
+            SEEN="${SEEN}${m} "
+            entry="\"${m}\": { \"name\": \"${m} (local)\" }"
+            if [ -n "$MODELS_JSON" ]; then
+                MODELS_JSON="${MODELS_JSON},
+        ${entry}"
+            else
+                MODELS_JSON="${entry}"
+            fi
+        done
         OCODE_DIR="$HOME/.agent-sandbox/local"
         mkdir -p "$OCODE_DIR"
         cat > "$OCODE_DIR/opencode.json" <<EOF
@@ -62,7 +83,7 @@ case "$AGENT" in
         "apiKey": "none"
       },
       "models": {
-        "${MODEL_ALIAS}": { "name": "${MODEL_ALIAS} (local)" }
+        ${MODELS_JSON}
       }
     }
   }
